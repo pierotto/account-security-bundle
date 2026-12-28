@@ -1,11 +1,13 @@
 {
     "name": "pierotto/account-security-bundle",
-    "description": "Passkeys for Symfony applications: registration, sign-in, confirmation of sensitive actions and one-time setup links.",
+    "description": "Passkeys and two-factor authentication for Symfony applications: sign-in, confirmation of sensitive actions, one-time setup links, codes of an authenticator app and backup codes.",
     "keywords": [
         "symfony",
         "bundle",
         "security",
         "passkey",
+        "totp",
+        "two-factor",
         "webauthn"
     ],
     "type": "symfony-bundle",
@@ -22,8 +24,10 @@
         "doctrine/doctrine-bundle": "^3.0",
         "doctrine/orm": "^3.6",
         "doctrine/persistence": "^4.0",
+        "paragonie/constant_time_encoding": "^3.0",
         "pierotto/symfony-core": "^2.12",
         "psr/cache": "^3.0",
+        "psr/log": "^1 || ^2 || ^3",
         "symfony/config": "^8.1",
         "symfony/console": "^8.1",
         "symfony/dependency-injection": "^8.1",
@@ -37,13 +41,27 @@
     },
     "require-dev": {
         "ext-openssl": "*",
+        "doctrine/doctrine-migrations-bundle": "^4.0",
         "phpunit/phpunit": "^13.0",
         "pierotto/dev-standards": "^1.8",
+        "scheb/2fa-totp": "^8.10",
         "spomky-labs/cbor-php": "^3.0",
+        "symfony/browser-kit": "^8.1",
         "symfony/cache": "^8.1",
         "symfony/clock": "^8.1",
         "symfony/framework-bundle": "^8.1",
+        "symfony/rate-limiter": "^8.1",
+        "symfony/security-bundle": "^8.1",
+        "symfony/yaml": "^8.1",
         "webmozart/assert": "^2.0"
+    },
+    "conflict": {
+        "scheb/2fa-totp": "<8.10 || >=9",
+        "symfony/rate-limiter": "<8.1 || >=9"
+    },
+    "suggest": {
+        "scheb/2fa-totp": "For two-factor authentication, together with symfony/rate-limiter",
+        "symfony/rate-limiter": "For two-factor authentication, together with scheb/2fa-totp"
     },
     "autoload": {
         "psr-4": {

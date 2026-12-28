@@ -65,6 +65,57 @@ final class AccountSecurityBundleTest extends TestCase
         yield ['ticket_cache'];
     }
 
+    public function testTwoFactorNeedsItsPackagesOnlyWhenItIsEnabled(): void
+    {
+        self::assertSame('booted', $this->bootWithoutPackages());
+        self::assertSame(
+            '"account_security.two_factor" needs packages that are not installed. Run "composer require scheb/2fa-totp symfony/rate-limiter".',
+            $this->bootWithoutPackages('enabled'),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    #[DataProvider('invalidTwoFactorConfigurations')]
+    public function testRefusesAnInvalidTwoFactorConfiguration(array $config, string $message): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->boot(['two_factor' => $config + TestKernel::TWO_FACTOR]);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidTwoFactorConfigurations(): iterable
+    {
+        yield 'no issuer' => [['issuer' => null], 'cannot contain an empty value'];
+        yield 'an empty key' => [['backup_code_key' => ''], 'cannot contain an empty value'];
+        yield 'a colon in the issuer' => [['issuer' => 'A:B'], 'must not contain a colon'];
+        yield 'a leeway as long as the code' => [['leeway' => 30], 'Should be less than or equal to 29'];
+        yield 'a negative leeway' => [['leeway' => -1], 'Should be greater than or equal to 0'];
+    }
+
+    public function testRefusesTwoFactorWithoutTheRequiredOptions(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('Two-factor authentication needs "issuer", "limiter" and "backup_code_key".');
+
+        $this->boot(['two_factor' => ['issuer' => 'Example']]);
+    }
+
+    private function bootWithoutPackages(string $argument = ''): string
+    {
+        $process = \proc_open([\PHP_BINARY, __DIR__ . '/Fixture/boot_without_two_factor_packages.php', $argument], [1 => ['pipe', 'w']], $pipes);
+        \assert(\is_resource($process) && \is_resource($pipes[1]));
+        $output = (string) \stream_get_contents($pipes[1]);
+        \proc_close($process);
+
+        return $output;
+    }
+
     /**
      * @param array<string, mixed> $config
      */

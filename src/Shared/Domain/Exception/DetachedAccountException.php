@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Pierotto\AccountSecurity\Passkey\Domain\Exception;
+namespace Pierotto\AccountSecurity\Shared\Domain\Exception;
 
 /**
- * A mistake of the caller: changes of such an account would not be saved with its passkeys.
+ * A mistake of the caller: changes of such an account would not be saved.
  */
 final class DetachedAccountException extends \Exception
 {

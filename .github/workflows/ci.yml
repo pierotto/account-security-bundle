@@ -47,3 +47,32 @@ jobs:
       - run: composer test
       - run: composer phpstan -- --no-progress
       - run: composer cs
+
+  without-two-factor:
+    name: Without the packages for two-factor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TEST_MARIADB_HOST: 127.0.0.1
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: test
+          MARIADB_DATABASE: test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+          extensions: openssl, pdo_mysql, sodium
+      - run: composer remove --dev --no-interaction --no-progress scheb/2fa-totp symfony/rate-limiter
+      - run: test ! -e vendor/scheb && test ! -e vendor/symfony/rate-limiter
+      - run: composer test -- --exclude-group two-factor

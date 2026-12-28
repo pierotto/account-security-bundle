@@ -9,6 +9,7 @@ use Pierotto\AccountSecurity\Passkey\Domain\Exception\PasskeyAccountRefusedExcep
 use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyAccountInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\Provider\PasskeyAccountProviderInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\ValueObject\PasskeyChange;
+use Pierotto\AccountSecurity\Tests\Entity\Member;
 
 final class MemberProvider implements PasskeyAccountProviderInterface
 {
