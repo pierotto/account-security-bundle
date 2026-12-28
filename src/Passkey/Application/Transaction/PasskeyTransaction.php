@@ -6,9 +6,9 @@ namespace Pierotto\AccountSecurity\Passkey\Application\Transaction;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
-use Pierotto\AccountSecurity\Passkey\Domain\Exception\DetachedAccountException;
 use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyAccountInterface;
 use Pierotto\AccountSecurity\Shared\Application\Lock\NamedLock;
+use Pierotto\AccountSecurity\Shared\Domain\Exception\DetachedAccountException;
 use Pierotto\AccountSecurity\Shared\Domain\Exception\LockUnavailableException;
 use Pierotto\SymfonyCore\Domain\Exception\EntityNotFoundException;
 use Pierotto\SymfonyCore\Domain\Transaction\TransactionInterface;

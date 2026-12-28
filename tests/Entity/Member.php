@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Pierotto\AccountSecurity\Tests\Double;
+namespace Pierotto\AccountSecurity\Tests\Entity;
 
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyAccountInterface;
 use Pierotto\AccountSecurity\Shared\Domain\ValueObject\AccountId;
+use Pierotto\AccountSecurity\Tests\Double\MemberProvider;
 
 /**
  * An account in the database.

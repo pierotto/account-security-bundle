@@ -7,7 +7,9 @@ declare(strict_types=1);
  * prints how each step ended.
  */
 
+use Pierotto\AccountSecurity\Tests\Double\ConcurrentConversion;
 use Pierotto\AccountSecurity\Tests\Double\ConcurrentRequest;
+use Pierotto\AccountSecurity\Tests\Double\ConcurrentTwoFactorRequest;
 
 require \dirname(__DIR__, 2) . '/vendor/autoload.php';
 
@@ -17,7 +19,11 @@ $input = $_SERVER['argv'] ?? null;
 \assert(\is_string($databaseUrl) && \is_string($scenario) && \is_string($arguments));
 $decoded = \json_decode($arguments, true, flags: \JSON_THROW_ON_ERROR);
 \assert(\is_array($decoded));
-$request = new ConcurrentRequest($databaseUrl);
+$request = match ($scenario) {
+    'two-factor' => new ConcurrentTwoFactorRequest($databaseUrl),
+    'convert' => new ConcurrentConversion($databaseUrl),
+    default => new ConcurrentRequest($databaseUrl),
+};
 
 echo "ready\n";
 \fgets(\STDIN);

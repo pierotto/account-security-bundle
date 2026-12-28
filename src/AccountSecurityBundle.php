@@ -6,13 +6,19 @@ namespace Pierotto\AccountSecurity;
 
 use Doctrine\Bundle\DoctrineBundle\DependencyInjection\Compiler\DoctrineOrmMappingsPass;
 use Pierotto\AccountSecurity\Passkey\Infrastructure\PasskeyExtension;
+use Pierotto\AccountSecurity\Shared\Application\Lock\NamedLock;
+use Pierotto\AccountSecurity\TwoFactor\Infrastructure\TwoFactorExtension;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 
 /**
  * @phpstan-import-type PasskeyConfig from PasskeyExtension
+ * @phpstan-import-type TwoFactorConfig from TwoFactorExtension
  */
 final class AccountSecurityBundle extends AbstractBundle
 {
@@ -23,6 +29,7 @@ final class AccountSecurityBundle extends AbstractBundle
         $definition->rootNode()
             ->children()
                 ->append(PasskeyExtension::node())
+                ->append(TwoFactorExtension::node())
             ->end();
     }
 
@@ -40,13 +47,19 @@ final class AccountSecurityBundle extends AbstractBundle
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
-        /** @var array{passkey: PasskeyConfig} $config */
-        if (!$config['passkey']['enabled']) {
-            return;
+        /** @var array{passkey: PasskeyConfig, two_factor: TwoFactorConfig} $config */
+        if ($config['passkey']['enabled'] || $config['two_factor']['enabled']) {
+            $container->services()->set(NamedLock::class)->args([service('lock.factory')]);
         }
 
-        // The pass above looks only whether the parameter exists.
-        $container->parameters()->set(self::PASSKEY_ENABLED_PARAMETER, true);
-        PasskeyExtension::register($config['passkey'], $container, $builder);
+        if ($config['passkey']['enabled']) {
+            // The pass above looks only whether the parameter exists.
+            $container->parameters()->set(self::PASSKEY_ENABLED_PARAMETER, true);
+            PasskeyExtension::register($config['passkey'], $container, $builder);
+        }
+
+        if ($config['two_factor']['enabled']) {
+            TwoFactorExtension::register($config['two_factor'], $container);
+        }
     }
 }

@@ -112,7 +112,6 @@ final class PasskeyExtension
 
         $services = $container->services();
         $services
-            ->set(NamedLock::class)->args([service('lock.factory')])
             ->set(PasskeyCeremony::class)->args([$config['origin'], $config['rp_id']])
             ->alias(PasskeyCeremonyInterface::class, PasskeyCeremony::class)
             ->set(PasskeyRepository::class)->args([service('doctrine')])->tag('doctrine.repository_service')

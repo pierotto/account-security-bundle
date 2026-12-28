@@ -25,6 +25,8 @@ use Pierotto\AccountSecurity\Tests\TestKernel;
  */
 final class ConcurrencyTest extends PasskeyTestCase
 {
+    use RunsAtOnce;
+
     private const int ROUNDS = 5;
 
     protected function createKernel(): TestKernel
@@ -162,41 +164,5 @@ final class ConcurrencyTest extends PasskeyTestCase
 
         self::assertCount(1, $done, \implode("\n", $outcomes));
         self::assertCount(\count($outcomes) - 1, $refused, \implode("\n", $outcomes));
-    }
-
-    /**
-     * @param array<list<string>> $requests the scenario and its arguments
-     *
-     * @return list<string>
-     */
-    private function runAtOnce(array $requests): array
-    {
-        $processes = [];
-        foreach ($requests as $request) {
-            $pipes = [];
-            $process = \proc_open(
-                [\PHP_BINARY, __DIR__ . '/worker.php', self::getDatabaseUrl(), $request[0], \json_encode(\array_slice($request, 1), \JSON_THROW_ON_ERROR)],
-                [['pipe', 'r'], ['pipe', 'w'], \STDOUT],
-                $pipes,
-            );
-            \assert(\is_resource($process));
-            $processes[] = [$process, $pipes];
-        }
-
-        foreach ($processes as [, $pipes]) {
-            self::assertSame("ready\n", \fgets($pipes[1]));
-        }
-        foreach ($processes as [, $pipes]) {
-            \fwrite($pipes[0], "go\n");
-        }
-
-        $outcomes = [];
-        foreach ($processes as [$process, $pipes]) {
-            $output = \trim((string) \stream_get_contents($pipes[1]));
-            \proc_close($process);
-            $outcomes = [...$outcomes, ...\explode("\n", $output)];
-        }
-
-        return $outcomes;
     }
 }
