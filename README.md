@@ -454,7 +454,33 @@ The firewall needs a `logout`, scheb fails without it. Do not turn on `totp`, `g
 
 An app that is set up keeps working: put its secret and the last used time step, or null, into the state.
 
-**Codes stored as a SHA-256** of the code in lower case without spaces and dashes can be converted without the codes. The bundle does not accept them unconverted, a plain digest of a short code can be guessed from a stolen database. Turn on services in migrations:
+The bundle accepts codes with its own hash. Those the application issued earlier need a service in `legacy_backup_code_hashers`, which hashes a code the old way. It gets the code as the user typed it, and the same code has to give the same hash. New codes always get the hash of the bundle.
+
+#### From SHA-256
+
+Codes stored as a SHA-256 of the code in lower case without spaces and dashes can be converted without knowing them. Do it in two releases, all codes work the whole time.
+
+**1. The first release** turns on the bundle and accepts the old hashes. Nothing is converted yet:
+
+```php
+final class Sha256BackupCodeHasher implements BackupCodeHasherInterface
+{
+    public function hash(#[\SensitiveParameter] string $code): string
+    {
+        return \hash('sha256', \strtolower((string) \preg_replace('/[\s-]+/u', '', $code)));
+    }
+}
+```
+
+```yaml
+# config/packages/account_security.yaml
+account_security:
+    two_factor:
+        legacy_backup_code_hashers:
+            - App\Security\Sha256BackupCodeHasher
+```
+
+**2. The next release** converts what is left and keeps the hasher. The first release accepts the converted codes too, so it may run during the migration and you can go back to it. Turn on services in migrations and register the directory with them as services with `autoconfigure`:
 
 ```yaml
 # config/packages/doctrine_migrations.yaml
@@ -475,7 +501,7 @@ final class ConvertBackupCodes extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        // The lock is needed: the previous version still runs, and a code it spends meanwhile would come back.
+        // The lock is needed: the application still runs, and a code it spends meanwhile would come back.
         /** @var array<int, string> $codesById */
         $codesById = $this->connection->fetchAllKeyValue('SELECT id, backup_codes FROM user WHERE JSON_LENGTH(backup_codes) > 0 FOR UPDATE');
 
@@ -495,8 +521,13 @@ final class ConvertBackupCodes extends AbstractMigration
 }
 ```
 
-The directory with migrations has to be registered as services with `autoconfigure`. A converted hash starts with `hmac:` and is skipped, so nothing happens when the migration runs again. The lock keeps out the previous version while the codes are being converted.
+A converted hash starts with `hmac:` and is skipped, so nothing happens when the migration runs again. The lock keeps a code used during the migration from coming back.
 
-From the migration to the switch to the new version backup codes are refused, codes of the app work. Codes the previous version issues in that time are not converted: put the same migration into the next release too. The way back to the previous version needs new backup codes.
+**3. Remove the hasher** in a release after that one.
 
-**Codes hashed in another way**, for example under another key, cannot be converted. When the same code always gives the same hash, implement `BackupCodeHasherInterface` with it and add the service to `legacy_backup_code_hashers`. It gets the code as the user typed it. New codes use the hash of the bundle, so remove the service once nobody has the old ones. Salted hashes, such as those of `password_hash()`, are not supported, their owners need new codes.
+- **Do not put the second release off.** Until then the database holds plain digests, and a short code can be guessed from them when the database is stolen.
+- **There is no way back before the first release for backup codes.** The version without the bundle does not know the codes the bundle issued, and after the migration it knows none. Codes of the app work in it.
+
+#### From another hash
+
+A hash under another key, for example, cannot be converted. Keep its service in `legacy_backup_code_hashers` until nobody has the old codes. Salted hashes, such as those of `password_hash()`, are not supported, their owners need new codes.

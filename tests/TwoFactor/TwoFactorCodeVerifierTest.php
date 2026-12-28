@@ -76,7 +76,7 @@ final class TwoFactorCodeVerifierTest extends TwoFactorTestCase
     public function testAPlainSha256IsNotAcceptedAnymore(): void
     {
         $member = $this->createMember();
-        $this->get(Connection::class)->executeStatement('UPDATE two_factor_member SET backup_codes = ?', [\json_encode([\hash('sha256', 'abcde23456')], \JSON_THROW_ON_ERROR)]);
+        $this->get(Connection::class)->executeStatement('UPDATE user SET backup_codes = ?', [\json_encode([\hash('sha256', 'abcde23456')], \JSON_THROW_ON_ERROR)]);
 
         self::catch(InvalidTwoFactorCodeException::class, fn () => $this->verify($member, 'abcde23456'));
     }
@@ -84,7 +84,7 @@ final class TwoFactorCodeVerifierTest extends TwoFactorTestCase
     public function testTheCodeIsJudgedByTheSavedState(): void
     {
         $member = $this->createMember(['abcde23456']);
-        $this->get(Connection::class)->executeStatement("UPDATE two_factor_member SET backup_codes = '[]'");
+        $this->get(Connection::class)->executeStatement("UPDATE user SET backup_codes = '[]'");
 
         self::catch(InvalidTwoFactorCodeException::class, fn () => $this->verify($member, 'abcde23456'));
     }

@@ -6,7 +6,6 @@ namespace Pierotto\AccountSecurity\Tests\Double;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Pierotto\AccountSecurity\Tests\Entity\TwoFactorMember;
-use Pierotto\AccountSecurity\Tests\MariaDb\TwoFactorConcurrencyTest;
 use Pierotto\AccountSecurity\Tests\TestKernel;
 use Pierotto\AccountSecurity\TwoFactor\Application\TwoFactorCodeVerifier;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -20,9 +19,12 @@ final readonly class ConcurrentTwoFactorRequest
 
     private TwoFactorCodeVerifier $verifier;
 
-    public function __construct(string $databaseUrl)
+    /**
+     * @param array<string, mixed> $config of the bundle
+     */
+    public function __construct(array $config, string $databaseUrl)
     {
-        $kernel = new TestKernel(TwoFactorConcurrencyTest::CONFIG, $databaseUrl);
+        $kernel = new TestKernel($config, $databaseUrl);
         $kernel->boot();
         $container = $kernel->getContainer()->get('test.service_container');
         \assert($container instanceof ContainerInterface);

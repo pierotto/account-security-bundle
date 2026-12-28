@@ -9,6 +9,8 @@ use Pierotto\AccountSecurity\AccountSecurityBundle;
 use Pierotto\AccountSecurity\Tests\Double\AdministratorProvider;
 use Pierotto\AccountSecurity\Tests\Double\LegacyBackupCodeHasher;
 use Pierotto\AccountSecurity\Tests\Double\MemberProvider;
+use Pierotto\AccountSecurity\Tests\Double\PausingBackupCodeHasher;
+use Pierotto\AccountSecurity\Tests\Double\Sha256BackupCodeHasher;
 use Pierotto\AccountSecurity\Tests\Double\UnreliableCache;
 use Pierotto\SymfonyCore\SymfonyCoreBundle;
 use Psr\Log\NullLogger;
@@ -110,6 +112,8 @@ class TestKernel extends Kernel implements CompilerPassInterface
         $services->alias('test.ticket_cache', $this->isTicketCacheShared ? 'test.shared_cache' : UnreliableCache::class)->public();
         $services->set(MemberProvider::class)->autowire()->autoconfigure()->public();
         $services->set(LegacyBackupCodeHasher::class);
+        $services->set(Sha256BackupCodeHasher::class);
+        $services->set(PausingBackupCodeHasher::class)->public();
         $services->set(AdministratorProvider::class)->autoconfigure()->public();
     }
 }

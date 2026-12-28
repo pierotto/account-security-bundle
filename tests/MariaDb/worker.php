@@ -10,6 +10,8 @@ declare(strict_types=1);
 use Pierotto\AccountSecurity\Tests\Double\ConcurrentConversion;
 use Pierotto\AccountSecurity\Tests\Double\ConcurrentRequest;
 use Pierotto\AccountSecurity\Tests\Double\ConcurrentTwoFactorRequest;
+use Pierotto\AccountSecurity\Tests\MariaDb\ConvertBackupCodesTest;
+use Pierotto\AccountSecurity\Tests\MariaDb\TwoFactorConcurrencyTest;
 
 require \dirname(__DIR__, 2) . '/vendor/autoload.php';
 
@@ -20,7 +22,8 @@ $input = $_SERVER['argv'] ?? null;
 $decoded = \json_decode($arguments, true, flags: \JSON_THROW_ON_ERROR);
 \assert(\is_array($decoded));
 $request = match ($scenario) {
-    'two-factor' => new ConcurrentTwoFactorRequest($databaseUrl),
+    'two-factor' => new ConcurrentTwoFactorRequest(TwoFactorConcurrencyTest::CONFIG, $databaseUrl),
+    'first-release' => new ConcurrentTwoFactorRequest(ConvertBackupCodesTest::FIRST_RELEASE, $databaseUrl),
     'convert' => new ConcurrentConversion($databaseUrl),
     default => new ConcurrentRequest($databaseUrl),
 };

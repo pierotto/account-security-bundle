@@ -88,7 +88,7 @@ final class TwoFactorEnrolmentTest extends TwoFactorTestCase
     {
         $member = $this->createMember();
         // Another request used a code since the account was read.
-        $this->get(Connection::class)->executeStatement('UPDATE two_factor_member SET totp_time_step = 99');
+        $this->get(Connection::class)->executeStatement('UPDATE user SET totp_time_step = 99');
 
         $this->get(TransactionInterface::class)->run(fn (): array => $this->getEnrolment()->regenerateBackupCodes($member), $member);
 

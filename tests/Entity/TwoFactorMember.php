@@ -13,7 +13,7 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 #[ORM\Entity]
-#[ORM\Table(name: 'two_factor_member')]
+#[ORM\Table(name: 'user')]
 class TwoFactorMember implements TwoFactorAccountInterface, UserInterface, PasswordAuthenticatedUserInterface
 {
     #[ORM\Column(name: 'totp_secret', type: Types::STRING, nullable: true)]

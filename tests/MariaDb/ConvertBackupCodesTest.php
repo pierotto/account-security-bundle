@@ -7,82 +7,157 @@ namespace Pierotto\AccountSecurity\Tests\MariaDb;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use Pierotto\AccountSecurity\Tests\Double\ConvertBackupCodes;
+use Pierotto\AccountSecurity\Tests\Double\PausingBackupCodeHasher;
+use Pierotto\AccountSecurity\Tests\Double\Sha256BackupCodeHasher;
+use Pierotto\AccountSecurity\Tests\Entity\TwoFactorMember;
 use Pierotto\AccountSecurity\Tests\SignInKernel;
 use Pierotto\AccountSecurity\Tests\TestKernel;
 use Pierotto\AccountSecurity\Tests\TwoFactorTestCase;
+use Pierotto\AccountSecurity\TwoFactor\Application\TwoFactorCodeVerifier;
 use Pierotto\AccountSecurity\TwoFactor\Domain\BackupCode\HmacBackupCodeHasher;
+use Pierotto\AccountSecurity\TwoFactor\Domain\Exception\InvalidTwoFactorCodeException;
+use Pierotto\AccountSecurity\TwoFactor\Domain\ValueObject\TwoFactorState;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
+/**
+ * The two releases README.md advises: the first one accepts the old codes, the migration of the second
+ * one converts them while the first one still runs.
+ */
 #[Group('two-factor')]
 final class ConvertBackupCodesTest extends TwoFactorTestCase
 {
     use RunsAtOnce;
 
-    private HmacBackupCodeHasher $hasher;
+    public const array FIRST_RELEASE = ['two_factor' => ['legacy_backup_code_hashers' => [Sha256BackupCodeHasher::class]] + TestKernel::TWO_FACTOR];
+
+    private const int ROUNDS = 5;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->hasher = $this->get(HmacBackupCodeHasher::class);
-        $this->execute('DROP TABLE IF EXISTS user, doctrine_migration_versions');
-        $this->execute("CREATE TABLE user (id INT NOT NULL PRIMARY KEY, backup_codes JSON NOT NULL DEFAULT '[]')");
-        $this->execute('INSERT INTO user VALUES (1, ?), (2, ?)', [$this->sha256('abcde23456', 'fghjk23456'), '[]']);
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->kernel)) {
-            $this->execute('DROP TABLE IF EXISTS user, doctrine_migration_versions');
-        }
-
-        parent::tearDown();
+        $this->forgetMigration();
     }
 
     protected function createKernel(): TestKernel
     {
-        return new SignInKernel(['two_factor' => TestKernel::TWO_FACTOR], self::getDatabaseUrl());
+        return new SignInKernel(self::FIRST_RELEASE, self::getDatabaseUrl());
     }
 
-    public function testAMigrationRunAgainChangesNothing(): void
+    public function testEveryCodeWorksOnceBeforeTheConversionAndAfterIt(): void
     {
-        $this->migrate();
-        self::assertSame([$this->hasher->hash('abcde23456'), $this->hasher->hash('fghjk23456')], $this->findHashes(1));
-        self::assertSame([], $this->findHashes(2));
+        $member = $this->createMemberWithOldCodes('abcde23456', 'fghjk23456', 'mnpqr23456');
+        $this->verify($member, 'ABCDE-23456');
+        $this->assertRefused($member, 'abcde23456');
 
-        // The previous version issued new codes before the switch.
-        $this->execute('INSERT INTO user VALUES (3, ?)', [$this->sha256('mnpqr23456')]);
-        // Doctrine runs a migration once, the next release has another one like it.
-        $this->execute('DELETE FROM doctrine_migration_versions');
         $this->migrate();
 
-        self::assertSame([$this->hasher->hash('abcde23456'), $this->hasher->hash('fghjk23456')], $this->findHashes(1));
-        self::assertSame([$this->hasher->hash('mnpqr23456')], $this->findHashes(3));
+        $member = $this->reload($member);
+        $this->assertRefused($member, 'abcde23456');
+        $this->verify($member, 'FGHJK 23456');
+        $this->assertRefused($member, 'fghjk23456');
+        $this->verify($member, 'mnpqr23456');
+        self::assertSame([], $this->findState($member)?->backupCodeHashes);
+    }
+
+    public function testConvertsOnlyWhatIsNotConvertedYet(): void
+    {
+        $hasher = $this->get(HmacBackupCodeHasher::class);
+        $converted = [$hasher->hash('abcde23456'), $hasher->hash('fghjk23456')];
+        $old = $this->createMemberWithOldCodes('abcde23456', 'fghjk23456');
+        // Its codes were issued by the first release.
+        $new = $this->createMember(['abcde23456', 'fghjk23456']);
+        $none = $this->createMember();
+
+        for ($run = 0; $run < 2; ++$run) {
+            $this->forgetMigration();
+            $this->migrate();
+
+            self::assertSame($converted, $this->findState($old)?->backupCodeHashes);
+            self::assertSame($converted, $this->findState($new)?->backupCodeHashes);
+            self::assertSame([], $this->findState($none)?->backupCodeHashes);
+        }
     }
 
     public function testADryRunConvertsNothing(): void
     {
+        $member = $this->createMemberWithOldCodes('abcde23456');
+
         $this->migrate(isDryRun: true);
 
-        self::assertSame([\hash('sha256', 'abcde23456'), \hash('sha256', 'fghjk23456')], $this->findHashes(1));
+        self::assertSame([\hash('sha256', 'abcde23456')], $this->findState($member)?->backupCodeHashes);
     }
 
-    public function testACodeThePreviousVersionSpendsMeanwhileDoesNotComeBack(): void
+    public function testACodeBeingVerifiedWhenTheMigrationStartsDoesNotComeBack(): void
     {
-        $previousVersion = DriverManager::getConnection(new DsnParser(['mysql' => 'pdo_mysql'])->parse(self::getDatabaseUrl()));
-        $previousVersion->beginTransaction();
-        $previousVersion->executeQuery('SELECT * FROM user WHERE id = 1 FOR UPDATE');
+        $this->kernel->shutdown();
+        $this->kernel = new TestKernel(['two_factor' => ['legacy_backup_code_hashers' => [PausingBackupCodeHasher::class]] + TestKernel::TWO_FACTOR], self::getDatabaseUrl());
+        $this->kernel->boot();
+        $member = $this->createMemberWithOldCodes('abcde23456', 'fghjk23456');
+        $finish = null;
+        $this->get(PausingBackupCodeHasher::class)->pause = function () use (&$finish): void {
+            $finish = $this->startAtOnce([['convert']]);
+            $this->waitForALock();
+        };
 
-        $finish = $this->startAtOnce([['convert']]);
-        $this->waitForALock();
-        $previousVersion->executeStatement('UPDATE user SET backup_codes = ? WHERE id = 1', [$this->sha256('fghjk23456')]);
-        $previousVersion->commit();
+        $this->verify($member, 'abcde23456');
 
+        self::assertInstanceOf(\Closure::class, $finish);
         self::assertSame(['convert done'], $finish());
-        self::assertSame([$this->hasher->hash('fghjk23456')], $this->findHashes(1));
+        self::assertSame([$this->get(HmacBackupCodeHasher::class)->hash('fghjk23456')], $this->findState($member)?->backupCodeHashes);
+        $this->assertRefused($this->reload($member), 'abcde23456');
+    }
+
+    public function testACodeVerifiedAtTheSameTimeAsTheMigrationWorksOnce(): void
+    {
+        $remaining = [$this->get(HmacBackupCodeHasher::class)->hash('fghjk23456')];
+
+        for ($round = 0; $round < self::ROUNDS; ++$round) {
+            $this->forgetMigration();
+            $this->get(Connection::class)->executeStatement('DELETE FROM user');
+            $member = $this->createMemberWithOldCodes('abcde23456', 'fghjk23456');
+
+            $outcomes = $this->runAtOnce([['convert'], ...\array_fill(0, 3, ['first-release', 'abcde23456'])]);
+
+            self::assertContains('convert done', $outcomes, \implode("\n", $outcomes));
+            self::assertCount(1, \array_keys($outcomes, 'first-release done', true), \implode("\n", $outcomes));
+            self::assertCount(2, \array_filter($outcomes, static fn (string $outcome): bool => \str_contains($outcome, InvalidTwoFactorCodeException::class)));
+            self::assertSame($remaining, $this->findState($member)?->backupCodeHashes);
+        }
+    }
+
+    private function createMemberWithOldCodes(string ...$codes): TwoFactorMember
+    {
+        $member = $this->createMember();
+        $hashes = \array_map(static fn (string $code): string => \hash('sha256', $code), \array_values($codes));
+        $member->setTwoFactorState(new TwoFactorState(self::SECRET, null, $hashes));
+        $this->get(EntityManagerInterface::class)->flush();
+
+        return $member;
+    }
+
+    private function verify(TwoFactorMember $member, string $code): void
+    {
+        $this->get(TwoFactorCodeVerifier::class)->verify($member, $code);
+    }
+
+    private function assertRefused(TwoFactorMember $member, string $code): void
+    {
+        self::catch(InvalidTwoFactorCodeException::class, fn () => $this->verify($member, $code));
+    }
+
+    private function reload(TwoFactorMember $member): TwoFactorMember
+    {
+        $entityManager = $this->get(EntityManagerInterface::class);
+        $entityManager->clear();
+        $reloaded = $entityManager->find(TwoFactorMember::class, $member->id);
+        \assert($reloaded instanceof TwoFactorMember);
+
+        return $reloaded;
     }
 
     private function migrate(bool $isDryRun = false): void
@@ -92,36 +167,25 @@ final class ConvertBackupCodesTest extends TwoFactorTestCase
         self::assertSame(0, $tester->execute(['versions' => [ConvertBackupCodes::class], '--up' => true, '--dry-run' => $isDryRun], ['interactive' => false]), $tester->getDisplay());
     }
 
+    /**
+     * Doctrine runs a migration only once.
+     */
+    private function forgetMigration(): void
+    {
+        $this->get(Connection::class)->executeStatement('DROP TABLE IF EXISTS doctrine_migration_versions');
+    }
+
     private function waitForALock(): void
     {
+        // Not the connection of the verification, which is in the middle of its transaction.
+        $connection = DriverManager::getConnection(new DsnParser(['mysql' => 'pdo_mysql'])->parse(self::getDatabaseUrl()));
         for ($i = 0; $i < 100; ++$i) {
-            if (false !== $this->get(Connection::class)->fetchOne("SELECT trx_id FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'")) {
+            if (false !== $connection->fetchOne("SELECT trx_id FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'")) {
                 return;
             }
             \usleep(100_000);
         }
 
-        self::fail('The migration does not wait for the previous version.');
-    }
-
-    private function sha256(string ...$codes): string
-    {
-        return \json_encode(\array_map(static fn (string $code): string => \hash('sha256', $code), $codes), \JSON_THROW_ON_ERROR);
-    }
-
-    private function findHashes(int $id): mixed
-    {
-        $hashes = $this->get(Connection::class)->fetchOne('SELECT backup_codes FROM user WHERE id = ?', [$id]);
-        self::assertIsString($hashes);
-
-        return \json_decode($hashes, true, flags: \JSON_THROW_ON_ERROR);
-    }
-
-    /**
-     * @param list<string> $parameters
-     */
-    private function execute(string $sql, array $parameters = []): void
-    {
-        $this->get(Connection::class)->executeStatement($sql, $parameters);
+        self::fail('The migration does not wait for the verification.');
     }
 }

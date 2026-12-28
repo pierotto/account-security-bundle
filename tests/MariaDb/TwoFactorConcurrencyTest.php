@@ -72,7 +72,7 @@ final class TwoFactorConcurrencyTest extends TwoFactorTestCase
 
     private function replaceMember(): void
     {
-        $this->get(Connection::class)->executeStatement('DELETE FROM two_factor_member');
+        $this->get(Connection::class)->executeStatement('DELETE FROM user');
         $this->createMember(['abcde23456', 'fghjk23456']);
     }
 

@@ -22,7 +22,7 @@ final class ConvertBackupCodes extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        // The lock is needed: the previous version still runs, and a code it spends meanwhile would come back.
+        // The lock is needed: the application still runs, and a code it spends meanwhile would come back.
         /** @var array<int, string> $codesById */
         $codesById = $this->connection->fetchAllKeyValue('SELECT id, backup_codes FROM user WHERE JSON_LENGTH(backup_codes) > 0 FOR UPDATE');
 

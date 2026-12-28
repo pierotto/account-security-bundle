@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Pierotto\AccountSecurity\Tests\Double;
 
+use Pierotto\AccountSecurity\Tests\MariaDb\ConvertBackupCodesTest;
 use Pierotto\AccountSecurity\Tests\SignInKernel;
-use Pierotto\AccountSecurity\Tests\TestKernel;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -18,7 +18,7 @@ final readonly class ConcurrentConversion
 
     public function __construct(string $databaseUrl)
     {
-        $kernel = new SignInKernel(['two_factor' => TestKernel::TWO_FACTOR], $databaseUrl);
+        $kernel = new SignInKernel(ConvertBackupCodesTest::FIRST_RELEASE, $databaseUrl);
         $this->command = new CommandTester(new Application($kernel)->find('doctrine:migrations:execute'));
     }
 

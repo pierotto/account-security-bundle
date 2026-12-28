@@ -14,6 +14,7 @@ final class ReadmeTest extends TestCase
      */
     #[TestWith(['CodeTwoFactorProvider'])]
     #[TestWith(['ConvertBackupCodes'])]
+    #[TestWith(['Sha256BackupCodeHasher'])]
     public function testTheExampleIsTheTestedClass(string $class): void
     {
         $code = \file_get_contents(\dirname(__DIR__) . "/Double/{$class}.php");
