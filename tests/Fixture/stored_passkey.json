@@ -1,0 +1,7 @@
+{
+    "credentialId": "uZ4eP_tbIsqLHfEAFazIa0xOXGGF_SFa6R0FeJtMPJE",
+    "userHandle": "9Wx3VHUwoazxOXxqltoUJtjHiU3GwPO3VbZL5eaIzIU",
+    "credential": "{\"publicKeyCredentialId\":\"uZ4eP_tbIsqLHfEAFazIa0xOXGGF_SFa6R0FeJtMPJE\",\"type\":\"public-key\",\"transports\":[\"internal\"],\"attestationType\":\"none\",\"trustPath\":[],\"aaguid\":\"00000000-0000-0000-0000-000000000000\",\"credentialPublicKey\":\"pQECAyYgASFYIB6q84Fm4BdQqqmgAxFMZV_aozYq8iJjiIu2IOH6dk83Ilggb_rIYmoWYXmffBAkUv6WWWRh0daDi0qy8VvMMOoNuVE\",\"userHandle\":\"9Wx3VHUwoazxOXxqltoUJtjHiU3GwPO3VbZL5eaIzIU\",\"counter\":0,\"backupEligible\":false,\"backupStatus\":false,\"uvInitialized\":true}",
+    "options": "{\"challenge\":\"0exq-Te_yD7eOqsHYvsofjfaP9pQJBFj3_6OLvENW1o\",\"timeout\":300000,\"rpId\":\"example.com\",\"allowCredentials\":[],\"userVerification\":\"required\"}",
+    "response": "{\"id\":\"uZ4eP_tbIsqLHfEAFazIa0xOXGGF_SFa6R0FeJtMPJE\",\"rawId\":\"uZ4eP_tbIsqLHfEAFazIa0xOXGGF_SFa6R0FeJtMPJE\",\"type\":\"public-key\",\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{},\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMGV4cS1UZV95RDdlT3FzSFl2c29mamZhUDlwUUpCRmozXzZPTHZFTlcxbyIsIm9yaWdpbiI6Imh0dHBzOi8vd3d3LmV4YW1wbGUuY29tIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ\",\"authenticatorData\":\"o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAQ\",\"signature\":\"MEQCIBL3LipMxVa2lO5b_zv0SeWANhHJng4oP32po1oZEqqWAiByyOmVyKMgkcy-2qqrv0p3PDMEm9KUriB1cOZ1jKmbDA\",\"userHandle\":\"9Wx3VHUwoazxOXxqltoUJtjHiU3GwPO3VbZL5eaIzIU\"}}"
+}
