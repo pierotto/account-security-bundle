@@ -1,3 +1,224 @@
 # Account security bundle
 
-Passkeys and two-factor authentication for Symfony applications. Work in progress, there is no release yet.
+Passkeys for Symfony applications. The bundle verifies WebAuthn, stores the passkeys and keeps the one-time tickets. The accounts, the API and the pages stay in the application.
+
+- registering a passkey and signing in with it
+- confirming a sensitive action with a passkey, or with another proof of the application
+- renaming and removing passkeys, the last one is protected
+- one-time links that set up the first passkey or replace a lost one, also from the command line
+- several groups of accounts in one application, and accounts that are not in the database
+
+## Installation
+
+Requires PHP 8.5, Symfony 8.1 and MariaDB. Tested with MariaDB 11.8.
+
+```bash
+composer require pierotto/account-security-bundle
+```
+
+Without Symfony Flex, add both `Pierotto\SymfonyCore\SymfonyCoreBundle` and `Pierotto\AccountSecurity\AccountSecurityBundle` to `config/bundles.php`.
+
+```yaml
+# config/packages/account_security.yaml
+account_security:
+    passkey:
+        origin: 'https://www.example.com'
+        ticket_cache: passkey.ticket.cache
+        # rp_id: example.com
+        # setup_link_ttl: 86400
+        # setup_url: 'https://www.example.com/passkey-setup#{link}'
+```
+
+| Option | Meaning |
+|---|---|
+| `origin` | Address of the site. Answers from any other address are refused. |
+| `rp_id` | Domain the passkeys are bound to, by default the host of `origin` without `www`. **Every passkey stops working when it changes.** |
+| `ticket_cache` | Cache pool for tickets and setup links. All servers have to share it and a deploy must not clear it. |
+| `setup_link_ttl` | Seconds a setup link works, a day by default. |
+| `setup_url` | Address of the setup page, `{link}` is replaced with the link. It adds the [command](#setup-links). Put the link after `#`, so it does not get into logs. |
+
+Without `passkey`, or with `enabled: false`, there are no services and no table.
+
+```yaml
+# config/packages/cache.yaml
+framework:
+    cache:
+        prefix_seed: my_app # otherwise a deploy to a new directory loses every ticket and link
+        pools:
+            passkey.ticket.cache:
+                adapter: cache.adapter.redis
+```
+
+A ticket works once thanks to `symfony/lock`. With more servers set `framework.lock` to a store they share, the default one works only on a single server.
+
+The table is `account_passkeys`. Create it with `doctrine:migrations:diff`.
+
+## What the application provides
+
+The account, which may be an entity or a plain object:
+
+```php
+use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyAccountInterface;
+use Pierotto\AccountSecurity\Shared\Domain\ValueObject\AccountId;
+
+class User implements PasskeyAccountInterface
+{
+    public function getAccountId(): AccountId
+    {
+        return new AccountId('user', (string) $this->id);
+    }
+
+    public function getPasskeyUserName(): string
+    {
+        return $this->email;
+    }
+
+    public function getPasskeyDisplayName(): string
+    {
+        return $this->name;
+    }
+
+    public function canSignInWithoutPasskey(): bool
+    {
+        return null !== $this->password;
+    }
+}
+```
+
+And one provider for each group of accounts. It is found by its interface:
+
+```php
+use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyAccountInterface;
+use Pierotto\AccountSecurity\Passkey\Domain\Provider\PasskeyAccountProviderInterface;
+use Pierotto\AccountSecurity\Passkey\Domain\ValueObject\PasskeyChange;
+
+final readonly class UserPasskeyAccountProvider implements PasskeyAccountProviderInterface
+{
+    public function group(): string
+    {
+        return 'user';
+    }
+
+    public function find(string $id): ?PasskeyAccountInterface
+    {
+        // Throw a PasskeyAccountRefusedException with your reason when the account may not sign in.
+        return $this->userRepository->findOneOrNull((int) $id);
+    }
+
+    public function onPasskeyChange(PasskeyAccountInterface $account, PasskeyChange $change): void
+    {
+        // Runs in the transaction that saves the change. Do not flush.
+        $this->sessionEnder->end($account);
+    }
+}
+```
+
+The group has at most 32 characters and the id 64, both of visible ASCII.
+
+### What stays in the application
+
+- **A limit of requests per IP address** on the public operations: the options of a sign-in, the sign-in and both steps of a setup. The bundle has none.
+- **Sessions.** Issue one after a sign-in, end the others in `onPasskeyChange()`. An account without a session version can keep the `passkeyId` of the sign-in in the session and check with `PasskeyRepositoryInterface::findOneOf()` that it still exists.
+- **A session ended meanwhile.** A request that adds a passkey may wait while another one resets the account and ends its sessions. Check in `onPasskeyChange()` that the session of the request is still valid, and throw when it is not: nothing is saved then.
+- **E-mails and the audit log**, sent after the use case returns. A setup link is a password for its whole life, do not log it.
+- **Who may do what**: that a registration needs a confirmation, and that nobody adds a passkey while impersonating another user.
+- The API or the controllers, their validation and translations. A name of a passkey has at most `PasskeyInterface::NAME_MAX_LENGTH` characters.
+
+## Use
+
+Every step is a use case with `execute()`. Options are JSON for the browser: pass them on as they are, and send back `JSON.stringify()` of the credential.
+
+| Step | Use case |
+|---|---|
+| Sign in | `StartPasskeySignInUseCase`, `SignInWithPasskeyUseCase` |
+| Add a passkey | `StartPasskeyRegistrationUseCase`, `RegisterPasskeyUseCase` |
+| Confirm an action | `StartPasskeyConfirmationUseCase`, `ConfirmWithPasskeyUseCase` |
+| Manage | `RenamePasskeyUseCase`, `RemovePasskeyUseCase`, `findAllOf()` and `hasAny()` of `PasskeyRepositoryInterface` |
+| Set up by a link | `IssuePasskeySetupLinkUseCase`, `StartPasskeySetupUseCase`, `CompletePasskeySetupUseCase` |
+| Recover an account | `ResetPasskeysUseCase`, `RevokePasskeySetupLinksUseCase` |
+| Delete an account | `RemoveAllPasskeysUseCase` |
+
+```php
+$options = $this->startPasskeySignInUseCase->execute('user');
+// the browser answers
+$signIn = $this->signInWithPasskeyUseCase->execute(new PasskeyAnswer($ticket, $credential), 'user');
+$signIn->account;   // your account
+$signIn->passkeyId;
+```
+
+When one group signs in at more places with different rules, pass the place as the third argument, `$area`. A ticket issued for one is refused in another.
+
+### Refusals
+
+- `PasskeySignInRefusedException` and `PasskeyAnswerRefusedException` have the reason in the message. Log it, but tell the client the same thing every time, otherwise the answer reveals which accounts exist.
+- Only `$unknownPasskey` may be told apart: the browser can then forget a passkey that was removed.
+- `$accountRefusal` is the reason your provider gave. When it is an `AuthenticationException` of Symfony, do not rethrow it or put it in the chain of another exception: the firewall finds it there and answers instead of you.
+- `UnreadablePasskeyDataException`, `TicketStorageException` and `LockUnavailableException` are failures of the server, leave them a 500.
+
+### Confirmations
+
+`ConfirmWithPasskeyUseCase` returns a confirmation that works for five minutes, repeatedly. Check it before the sensitive action:
+
+```php
+$confirmation = $this->confirmations->find($header, $account->getAccountId());
+```
+
+`null` means refuse. A confirmation ends with the passkey that gave it. For another proof, such as a password, use `Confirmations::issue($accountId, 'password:' . $passwordChangedAt)` and compare `$confirmation->proof` yourself.
+
+### Setup links
+
+A link replaces **every** passkey of the account. A refused answer leaves it usable. A device that still holds a passkey of the account refuses to make another one, for such a device use `ResetPasskeysUseCase`, which removes them first. Once one is used, all other links of the account are gone, and so they are after `RevokePasskeySetupLinksUseCase`: call it whenever you end the sessions of an account, for example after a change of the password or the e-mail.
+
+With `setup_url` there is a command for the first passkey and for a lost one. It removes the passkeys of the account and prints a link:
+
+```bash
+bin/console account-security:passkey:reset user 42
+```
+
+### Transactions
+
+Changes to the passkeys of one account wait for each other. When the account is an entity, its row is locked and **read again, so its unsaved changes are lost**. It has to belong to the default entity manager, a detached one is refused with a `DetachedAccountException`. In a transaction of your own, which has to be `TransactionInterface::run()` of `symfony-core`, call the use case first and change the account after it. For an account that is not an entity do not call the use cases in a transaction of your own, its lock ends before your commit.
+
+`RemoveAllPasskeysUseCase` does not call `onPasskeyChange()`. There is no foreign key to the accounts, so call it when you delete one.
+
+## Taking over passkeys from another table
+
+This works for a table with the record of `web-auth/webauthn-lib` 5 as JSON and with ids and handles as base64url without padding. `rp_id` has to stay the same. The credentials are copied as they are, and the old table stays, so passkeys work during the whole deploy.
+
+Ids are read as a UUID. A ULID has the same 16 bytes, so it can be copied too, and `findOneOf()` accepts both forms. The serializer prints it as a ULID again with `uid_normalization_format: base32`.
+
+**1. Copy the table** in the migration that creates `account_passkeys`. When the old table names the group and the number of the owner:
+
+```sql
+INSERT INTO account_passkeys (id, account_group, account_id, user_handle, credential_id, credential, name, last_used_at, created_at)
+SELECT source.id, source.section, source.user_id, source.user_handle, source.credential_id, source.credential, source.name, source.last_used_at, source.created_at
+FROM passkeys source
+LEFT JOIN account_passkeys target ON target.id = source.id
+WHERE target.id IS NULL;
+```
+
+When it has a foreign key to the only table of accounts, choose the name of the group:
+
+```sql
+INSERT INTO account_passkeys (id, account_group, account_id, user_handle, credential_id, credential, name, last_used_at, created_at)
+SELECT source.uuid, 'user', source.user_id, source.user_handle, source.credential_id, source.credential, source.name, source.last_used_at, source.created_at
+FROM passkeys source
+LEFT JOIN account_passkeys target ON target.id = source.uuid
+WHERE target.id IS NULL;
+```
+
+**2. Catch up right after the switch.** Until the new version runs, the old one still adds and removes passkeys in the old table. Write down when the copy started and finished, in the timezone of the application, and wait until the last server switched. Without the first query a passkey removed in between, perhaps of a stolen phone, would work again.
+
+```sql
+SET @copy_started_at = '2027-01-15 10:00:00', @copy_finished_at = '2027-01-15 10:00:05';
+
+DELETE target FROM account_passkeys target
+LEFT JOIN passkeys source ON source.id = target.id -- or source.uuid
+WHERE source.id IS NULL AND (target.created_at IS NULL OR target.created_at <= @copy_finished_at);
+```
+
+Then run the query of the first step once more with `AND source.created_at >= @copy_started_at` at its end. Do not leave the condition out: it would bring back passkeys removed in the new version.
+
+**3. Drop the old table** in a later release. Until then the previous version can be deployed again, but it does not know the passkeys added since, and those removed since work in it again.
+
+Setup links and tickets issued by the previous code stop working.
