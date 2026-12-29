@@ -266,7 +266,7 @@ framework:
 
 All servers have to share the pool of the limiter and a deploy must not clear it. Otherwise every server counts its own attempts and a deploy gives them back.
 
-A pool in the database, `cache.adapter.doctrine_dbal`, needs care: on the connection of the entities a rollback gives the spent attempts back too. Give the pool a connection of its own, or call `confirm()` only the way [Setup](#setup) shows, with the refusal thrown after the transaction.
+A pool in the database, `cache.adapter.doctrine_dbal`, needs care: on the connection of the entities a rollback gives the spent attempts back too. Best give the pool a connection of its own. Without one, call `confirm()` only the way [Setup](#setup) shows, with the refusal thrown after the transaction, and create the table of the pool in a migration: inside a transaction Symfony does not create it on MariaDB, and without it no attempt is counted.
 
 | Option | Meaning |
 |---|---|
@@ -362,7 +362,7 @@ if ($result instanceof \Throwable) {
 $backupCodes = $result;
 ```
 
-Return these two refusals from `run()` and throw them after it, outside any other transaction. With the limiter [in the same database](#two-factor-authentication) a rollback would give the attempt back and codes could be tried without a limit. A returned refusal commits the transaction, so change nothing before `confirm()`.
+Return these two refusals from `run()` and throw them after it, outside any other transaction. With the limiter [in the same database](#two-factor-authentication) a rollback would give the attempt back and codes could be tried without a limit. A returned refusal commits the transaction and saves every pending change, so change nothing before `confirm()`, not even before `run()`.
 
 Then forget the secret kept between the steps, it is the live one now. Show the backup codes, they cannot be read later. Any other exception, such as `TooManyTwoFactorAttemptsException`, leaves `run()` by itself and detaches the entities, load them again before you go on.
 
