@@ -266,6 +266,8 @@ framework:
 
 All servers have to share the pool of the limiter and a deploy must not clear it. Otherwise every server counts its own attempts and a deploy gives them back.
 
+A pool in the database, `cache.adapter.doctrine_dbal`, needs care: on the connection of the entities a rollback gives the spent attempts back too. Give the pool a connection of its own, or call `confirm()` only the way [Setup](#setup) shows, with the refusal thrown after the transaction.
+
 | Option | Meaning |
 |---|---|
 | `issuer` | Name of the site in the app, without a colon. |
@@ -341,15 +343,28 @@ $setup = $this->twoFactorEnrolment->start($user);
 `confirm()`, `regenerateBackupCodes()` and `disable()` change the account and do not save it, so that you can end the sessions in the same transaction. The account given to `run()` is locked and read again, a code used at the same time is not forgotten:
 
 ```php
-$backupCodes = $this->transaction->run(function () use ($user, $secret, $code): array {
-    $backupCodes = $this->twoFactorEnrolment->confirm($user, $secret, $code);
+$result = $this->transaction->run(function () use ($user, $secret, $code): array|InvalidTwoFactorCodeException|TwoFactorCodeAlreadyUsedException {
+    try {
+        $backupCodes = $this->twoFactorEnrolment->confirm($user, $secret, $code);
+    } catch (InvalidTwoFactorCodeException|TwoFactorCodeAlreadyUsedException $refusal) {
+        return $refusal;
+    }
+
     $this->sessionEnder->end($user);
 
     return $backupCodes;
 }, $user);
+
+if ($result instanceof \Throwable) {
+    throw $result;
+}
+
+$backupCodes = $result;
 ```
 
-Then forget the secret kept between the steps, it is the live one now. Show the backup codes, they cannot be read later. A refusal thrown inside `run()` detaches the entities, load them again before you go on.
+Return these two refusals from `run()` and throw them after it, outside any other transaction. With the limiter [in the same database](#two-factor-authentication) a rollback would give the attempt back and codes could be tried without a limit. A returned refusal commits the transaction, so change nothing before `confirm()`.
+
+Then forget the secret kept between the steps, it is the live one now. Show the backup codes, they cannot be read later. Any other exception, such as `TooManyTwoFactorAttemptsException`, leaves `run()` by itself and detaches the entities, load them again before you go on.
 
 ### Verifying a code
 
