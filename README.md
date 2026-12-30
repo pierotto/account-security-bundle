@@ -231,7 +231,7 @@ $options = $this->startPasskeySignInUseCase->execute('user');
 $signIn = $this->signInWithPasskeyUseCase->execute(new PasskeyAnswer($options->ticket, $device->sign($options->options)), 'user');
 ```
 
-Both methods take the options as JSON and return the credential as JSON. When your API returns the options as an object, give the device `json_encode()` of it. It signs with the passkey added last, or with the last one in `allowCredentials`.
+Both methods take the options as JSON and return the credential as JSON. When your API returns the options as an object, give the device `json_encode()` of it. It signs with the passkey added last, from those in `allowCredentials` when the server names any. Unlike a real device it ignores `excludeCredentials` and registers another passkey.
 
 Change a property before the next answer to get another device:
 
@@ -250,6 +250,8 @@ A passkey stored earlier, for example one [taken over from another table](#takin
 ```php
 $device->hold($credentialId, $privateKey, $userHandle, counter: 1);
 ```
+
+The id and the user handle are base64url without padding, as they are stored. The counter must not be lower than the stored one, and `backupEligible` has to be the same as in the stored passkey, otherwise the sign-in is refused.
 
 ### Taking over passkeys from another table
 

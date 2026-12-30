@@ -29,6 +29,13 @@ final class SoftwareAuthenticatorTest extends TestCase
 
     private const string PUBLIC_Y = '7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299';
 
+    /** The public key of the private key 1. */
+    private const string BASE_POINT_X = '6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296';
+
+    private const string BASE_POINT_Y = '4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5';
+
+    private const string CURVE_ORDER = 'FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551';
+
     public function testAHeldPasskeySignsWithoutARegistration(): void
     {
         $ceremony = new PasskeyCeremony(self::ORIGIN);
@@ -61,8 +68,22 @@ final class SoftwareAuthenticatorTest extends TestCase
      */
     public function testAShortPrivateKeyIsTheSameNumber(): void
     {
+        $ceremony = new PasskeyCeremony(self::ORIGIN);
+        $passkey = $this->storedPasskey($ceremony, self::BASE_POINT_X, self::BASE_POINT_Y);
         $device = $this->device();
-        $device->hold('AAAA', '1', 'BBBB');
+        $device->hold($passkey->getCredentialId(), '1', $passkey->getUserHandle());
+
+        $options = $ceremony->assertionOptions();
+
+        self::assertSame(1, Json::get($ceremony->verify($options, $device->sign($options), $passkey), 'counter'));
+    }
+
+    public function testAPasskeyHeldAgainBecomesTheLastOne(): void
+    {
+        $device = $this->device();
+        $device->hold('AAAA', self::PRIVATE_KEY, 'EEEE');
+        $device->hold('BBBB', self::PRIVATE_KEY, 'EEEE');
+        $device->hold('AAAA', self::PRIVATE_KEY, 'EEEE');
 
         self::assertSame('AAAA', Json::get($device->sign('{"challenge": "CCCC"}'), 'id'));
     }
@@ -70,6 +91,8 @@ final class SoftwareAuthenticatorTest extends TestCase
     #[TestWith([''])]
     #[TestWith(['not hexadecimal'])]
     #[TestWith([self::PRIVATE_KEY . '00'])]
+    #[TestWith(['0'])]
+    #[TestWith([self::CURVE_ORDER])]
     public function testRefusesAnUnreadablePrivateKey(string $privateKey): void
     {
         $this->expectExceptionObject(new \InvalidArgumentException('The private key has to be the secret number of a P-256 key in hexadecimal.'));
@@ -131,12 +154,12 @@ final class SoftwareAuthenticatorTest extends TestCase
     /**
      * A passkey whose private key the test knows, which no registration gives away.
      */
-    private function storedPasskey(PasskeyCeremony $ceremony): Passkey
+    private function storedPasskey(PasskeyCeremony $ceremony, string $x = self::PUBLIC_X, string $y = self::PUBLIC_Y): Passkey
     {
         $account = new Administrator('1');
         $options = $ceremony->registrationOptions($account, []);
         $registered = $ceremony->register($options, $this->device()->register($options));
-        $publicKey = (string) \hex2bin('A5010203262001215820' . self::PUBLIC_X . '225820' . self::PUBLIC_Y);
+        $publicKey = (string) \hex2bin('A5010203262001215820' . $x . '225820' . $y);
 
         return new Passkey($account->getAccountId(), 'Phone', new PasskeyCredential(
             $registered->credentialId,

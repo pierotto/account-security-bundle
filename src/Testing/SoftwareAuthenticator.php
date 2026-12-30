@@ -36,6 +36,8 @@ final class SoftwareAuthenticator
 
     private const int COORDINATE_BYTES = 32;
 
+    private const string P256_ORDER = 'ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551';
+
     public bool $userPresent = true;
 
     public bool $userVerified = true;
@@ -111,13 +113,17 @@ final class SoftwareAuthenticator
      */
     public function hold(string $credentialId, string $privateKey, string $userHandle, int $counter = 0): void
     {
-        $key = 1 === \preg_match('/^[0-9a-f]{1,64}$/Di', $privateKey)
-            ? \openssl_pkey_new(['ec' => ['curve_name' => 'prime256v1', 'd' => \hex2bin(\str_pad($privateKey, 2 * self::COORDINATE_BYTES, '0', \STR_PAD_LEFT))]])
-            : false;
+        $number = \str_pad(\strtolower($privateKey), 2 * self::COORDINATE_BYTES, '0', \STR_PAD_LEFT);
+        // Without the range OpenSSL would quietly make a random key.
+        $isPrivateKey = 1 === \preg_match('/^[0-9a-f]{64}$/D', $number)
+            && \strcmp($number, \str_repeat('0', 2 * self::COORDINATE_BYTES)) > 0
+            && \strcmp($number, self::P256_ORDER) < 0;
+        $key = $isPrivateKey ? \openssl_pkey_new(['ec' => ['curve_name' => 'prime256v1', 'd' => \hex2bin($number)]]) : false;
         if (false === $key) {
             throw new \InvalidArgumentException('The private key has to be the secret number of a P-256 key in hexadecimal.');
         }
 
+        unset($this->credentials[$credentialId]);
         $this->credentials[$credentialId] = ['key' => $key, 'userHandle' => $userHandle, 'counter' => $counter];
     }
 
