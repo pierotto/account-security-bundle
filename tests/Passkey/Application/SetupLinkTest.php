@@ -32,7 +32,9 @@ final class SetupLinkTest extends PasskeyTestCase
             $link = $this->issue($account);
             $group = $account->getAccountId()->group;
 
-            $done = $this->complete($link, $this->start($link, $group), $group);
+            $options = $this->start($link, $group);
+            self::assertUserNames($account->getPasskeyUserName(), $account->getPasskeyDisplayName(), $options->options);
+            $done = $this->complete($link, $options, $group);
 
             self::assertTrue($done->getAccountId()->equals($account->getAccountId()));
             self::assertSame(['New'], $this->findNames($account));

@@ -5,7 +5,7 @@ Public Symfony bundle with passkeys and two-factor authentication. Behaviour is 
 ## Rules
 
 - The repository is public. Never mention the projects that use the package, their clients or their problems, in code, tests, commits, issues or PRs.
-- The bundle knows no user, session, HTTP or translation. What an application has to decide goes through `PasskeyAccountInterface`, `PasskeyAccountProviderInterface` and `TwoFactorAccountInterface`.
+- The bundle knows no user, session, HTTP or translation. What an application has to decide goes through `PasskeyAccountInterface`, `PasskeyAccountProviderInterface`, its optional `PasskeyNamesProviderInterface` and `TwoFactorAccountInterface`.
 - Passkeys stored by applications must stay valid: never change how `PasskeyCeremony` serializes a credential or what `rp_id` is by default. A change of the table needs a migration described in `README.md`.
 - Every change to the passkeys of an account goes through `PasskeyTransaction`. A refusal is returned from it and thrown after it, an exception inside detaches all entities.
 - Read passkeys under a lock only with `lockAllOf()`. A locking query that may scan the whole table ends in deadlocks between accounts. A new passkey is inserted before the others are locked.

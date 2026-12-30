@@ -14,6 +14,7 @@ use Pierotto\AccountSecurity\Passkey\Application\UseCase\StartPasskeyRegistratio
 use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyAccountInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\Repository\PasskeyRepositoryInterface;
+use Pierotto\AccountSecurity\Tests\Double\Json;
 use Pierotto\AccountSecurity\Tests\Double\MemberProvider;
 use Pierotto\AccountSecurity\Tests\Double\SoftwareAuthenticator;
 use Pierotto\AccountSecurity\Tests\Double\UnreliableCache;
@@ -68,6 +69,11 @@ abstract class PasskeyTestCase extends DatabaseTestCase
             static fn (PasskeyInterface $passkey): string => $passkey->getName(),
             $this->get(PasskeyRepositoryInterface::class)->findAllOf($account->getAccountId()),
         );
+    }
+
+    protected static function assertUserNames(string $userName, string $displayName, string $options): void
+    {
+        self::assertSame([$userName, $displayName], [Json::get($options, 'user', 'name'), Json::get($options, 'user', 'displayName')]);
     }
 
     protected function findMember(int $id = 1): Member

@@ -10,6 +10,8 @@ use Cose\Algorithm\Signature\FullySpecified\ESP256;
 use Cose\Algorithm\Signature\RSA\RS256;
 use Cose\Algorithms;
 use Pierotto\AccountSecurity\Passkey\Application\Challenge\PasskeyChallenges;
+use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyAccountResolver;
+use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyNamesResolver;
 use Pierotto\AccountSecurity\Passkey\Domain\Ceremony\PasskeyCeremonyInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\Exception\InvalidOriginException;
 use Pierotto\AccountSecurity\Passkey\Domain\Exception\InvalidPasskeyResponseException;
@@ -66,8 +68,11 @@ final readonly class PasskeyCeremony implements PasskeyCeremonyInterface
      *
      * @throws InvalidOriginException
      */
-    public function __construct(string $origin, ?string $rpId = null)
-    {
+    public function __construct(
+        string $origin,
+        ?string $rpId = null,
+        private PasskeyNamesResolver $passkeyNamesResolver = new PasskeyNamesResolver(new PasskeyAccountResolver([])),
+    ) {
         $parts = \parse_url($origin);
         if (!\is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
             throw new InvalidOriginException();
@@ -103,13 +108,14 @@ final readonly class PasskeyCeremony implements PasskeyCeremonyInterface
     public function registrationOptions(PasskeyAccountInterface $account, array $existing): string
     {
         $records = $this->records($existing);
+        $names = $this->passkeyNamesResolver->namesOf($account);
 
         return $this->serialize(PublicKeyCredentialCreationOptions::create(
             PublicKeyCredentialRpEntity::create(id: $this->rpId),
             PublicKeyCredentialUserEntity::create(
-                $account->getPasskeyUserName(),
+                $names->userName,
                 $records[0]->userHandle ?? \random_bytes(self::RANDOM_BYTES),
-                $account->getPasskeyDisplayName(),
+                $names->displayName,
             ),
             \random_bytes(self::RANDOM_BYTES),
             [

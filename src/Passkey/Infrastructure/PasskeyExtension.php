@@ -10,6 +10,7 @@ use Pierotto\AccountSecurity\Passkey\Application\Confirmation\Confirmations;
 use Pierotto\AccountSecurity\Passkey\Application\Factory\PasskeyFactory;
 use Pierotto\AccountSecurity\Passkey\Application\Link\PasskeySetupLinks;
 use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyAccountResolver;
+use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyNamesResolver;
 use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeySetupAccountResolver;
 use Pierotto\AccountSecurity\Passkey\Application\Transaction\PasskeyTransaction;
 use Pierotto\AccountSecurity\Passkey\Application\Transaction\PasskeyUseTransaction;
@@ -112,7 +113,7 @@ final class PasskeyExtension
 
         $services = $container->services();
         $services
-            ->set(PasskeyCeremony::class)->args([$config['origin'], $config['rp_id']])
+            ->set(PasskeyCeremony::class)->args([$config['origin'], $config['rp_id'], service(PasskeyNamesResolver::class)])
             ->alias(PasskeyCeremonyInterface::class, PasskeyCeremony::class)
             ->set(PasskeyRepository::class)->args([service('doctrine')])->tag('doctrine.repository_service')
             ->alias(PasskeyRepositoryInterface::class, PasskeyRepository::class)
@@ -121,6 +122,7 @@ final class PasskeyExtension
             ->set(SetupLinkGenerationStore::class)->args([service($config['ticket_cache']), service(NamedLock::class)])
             ->alias(SetupLinkGenerationStoreInterface::class, SetupLinkGenerationStore::class)
             ->set(PasskeyAccountResolver::class)->args([tagged_iterator(self::PROVIDER_TAG)])
+            ->set(PasskeyNamesResolver::class)->args([service(PasskeyAccountResolver::class)])
             ->set(PasskeySetupLinks::class)->args([
                 service(PasskeyTicketStoreInterface::class),
                 service(SetupLinkGenerationStoreInterface::class),

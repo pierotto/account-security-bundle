@@ -86,6 +86,7 @@ final class ManagePasskeysTest extends PasskeyTestCase
         $options = $this->get(StartPasskeyRegistrationUseCase::class)->execute($member);
 
         self::assertSame([$passkey->getCredentialId()], Json::column($options->options, 'excludeCredentials', 'id'));
+        self::assertUserNames('member1@example.com', 'Member 1', $options->options);
     }
 
     public function testATicketRegistersOnceAndOnlyForItsAccount(): void

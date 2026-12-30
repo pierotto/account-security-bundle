@@ -7,11 +7,15 @@ namespace Pierotto\AccountSecurity\Tests\Passkey\Infrastructure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyAccountResolver;
+use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyNamesResolver;
 use Pierotto\AccountSecurity\Passkey\Domain\Exception\InvalidOriginException;
 use Pierotto\AccountSecurity\Passkey\Domain\Exception\InvalidPasskeyResponseException;
 use Pierotto\AccountSecurity\Passkey\Domain\Exception\UnreadablePasskeyDataException;
 use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyInterface;
+use Pierotto\AccountSecurity\Passkey\Domain\Provider\PasskeyNamesProviderInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\ValueObject\PasskeyCredential;
+use Pierotto\AccountSecurity\Passkey\Domain\ValueObject\PasskeyNames;
 use Pierotto\AccountSecurity\Passkey\Infrastructure\Orm\Entity\Passkey;
 use Pierotto\AccountSecurity\Passkey\Infrastructure\WebAuthn\PasskeyCeremony;
 use Pierotto\AccountSecurity\Tests\Double\Administrator;
@@ -104,6 +108,22 @@ final class PasskeyCeremonyTest extends TestCase
         self::assertSame('Administrator', Json::get($options, 'user', 'displayName'));
         self::assertSame(300000, Json::get($options, 'timeout'));
         self::assertSame([-7, -257], Json::column($options, 'pubKeyCredParams', 'alg'));
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['žluťoučký kůň <b>" příliš dlouhé jméno, které má víc než 64 bajtů, jež zařízení uloží'])]
+    public function testNamesAreSentAsTheyAre(string $name): void
+    {
+        $provider = self::createStub(PasskeyNamesProviderInterface::class);
+        $provider->method('group')->willReturn('administrator');
+        $provider->method('namesOf')->willReturn(new PasskeyNames($name, $name));
+        $this->ceremony = new PasskeyCeremony($this->origin, passkeyNamesResolver: new PasskeyNamesResolver(new PasskeyAccountResolver([$provider])));
+
+        $options = $this->ceremony->registrationOptions($this->account, []);
+
+        self::assertSame($name, Json::get($options, 'user', 'name'));
+        self::assertSame($name, Json::get($options, 'user', 'displayName'));
+        self::assertNotSame('', $this->ceremony->register($options, $this->device()->register($options))->credentialId);
     }
 
     #[TestWith(['https://www.example.com', null, 'example.com', 'https://example.com'])]

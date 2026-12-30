@@ -125,6 +125,32 @@ final readonly class UserPasskeyAccountProvider implements PasskeyAccountProvide
 
 The group has at most 32 characters and the id 64, both of visible ASCII.
 
+#### Names a device shows
+
+By default they are `getPasskeyUserName()` and `getPasskeyDisplayName()` of the account. When they need a service, for example a translator for `jane@example.com (Example: administration)` in the language of the account, let the provider of the group implement `PasskeyNamesProviderInterface`, which extends `PasskeyAccountProviderInterface`:
+
+```php
+use Pierotto\AccountSecurity\Passkey\Domain\Provider\PasskeyNamesProviderInterface;
+use Pierotto\AccountSecurity\Passkey\Domain\ValueObject\PasskeyNames;
+
+final readonly class UserPasskeyAccountProvider implements PasskeyNamesProviderInterface
+{
+    // group(), find() and onPasskeyChange() stay the same
+
+    public function namesOf(PasskeyAccountInterface $account): PasskeyNames
+    {
+        $locale = $this->localeOf($account);
+
+        return new PasskeyNames(
+            $this->translator->trans('passkey.user_name', ['name' => $account->getPasskeyUserName()], locale: $locale),
+            $this->translator->trans('passkey.display_name', ['name' => $account->getPasskeyDisplayName()], locale: $locale),
+        );
+    }
+}
+```
+
+Keep giving your account to the use cases, not an object wrapped around it: an entity is locked only as itself. The names are used both when a passkey is added and when it is set up by a link. They are sent as they are, an empty one too, and a device may cut a name after 64 bytes. It keeps the names from the time the passkey was made.
+
 #### What stays in the application
 
 - **A limit of requests per IP address** on the public operations: the options of a sign-in, the sign-in and both steps of a setup. The bundle has none.

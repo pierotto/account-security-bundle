@@ -34,12 +34,17 @@ final readonly class PasskeyAccountResolver
      */
     public function providerOf(string $group): PasskeyAccountProviderInterface
     {
+        return $this->findProviderOf($group) ?? throw new UnknownAccountGroupException($group);
+    }
+
+    public function findProviderOf(string $group): ?PasskeyAccountProviderInterface
+    {
         foreach ($this->providers as $provider) {
             if ($group === $provider->group()) {
                 return $provider;
             }
         }
 
-        throw new UnknownAccountGroupException($group);
+        return null;
     }
 }
