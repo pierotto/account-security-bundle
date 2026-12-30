@@ -10,6 +10,7 @@ use Cose\Algorithm\Signature\FullySpecified\ESP256;
 use Cose\Algorithm\Signature\RSA\RS256;
 use Cose\Algorithms;
 use Pierotto\AccountSecurity\Passkey\Application\Challenge\PasskeyChallenges;
+use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyAccountResolver;
 use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyNamesResolver;
 use Pierotto\AccountSecurity\Passkey\Domain\Ceremony\PasskeyCeremonyInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\Exception\InvalidOriginException;
@@ -70,7 +71,7 @@ final readonly class PasskeyCeremony implements PasskeyCeremonyInterface
     public function __construct(
         string $origin,
         ?string $rpId = null,
-        private PasskeyNamesResolver $passkeyNamesResolver = new PasskeyNamesResolver([]),
+        private PasskeyNamesResolver $passkeyNamesResolver = new PasskeyNamesResolver(new PasskeyAccountResolver([])),
     ) {
         $parts = \parse_url($origin);
         if (!\is_array($parts) || !isset($parts['scheme'], $parts['host'])) {

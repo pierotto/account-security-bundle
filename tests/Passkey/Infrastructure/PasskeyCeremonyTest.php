@@ -7,6 +7,7 @@ namespace Pierotto\AccountSecurity\Tests\Passkey\Infrastructure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyAccountResolver;
 use Pierotto\AccountSecurity\Passkey\Application\Resolver\PasskeyNamesResolver;
 use Pierotto\AccountSecurity\Passkey\Domain\Exception\InvalidOriginException;
 use Pierotto\AccountSecurity\Passkey\Domain\Exception\InvalidPasskeyResponseException;
@@ -116,7 +117,7 @@ final class PasskeyCeremonyTest extends TestCase
         $provider = self::createStub(PasskeyNamesProviderInterface::class);
         $provider->method('group')->willReturn('administrator');
         $provider->method('namesOf')->willReturn(new PasskeyNames($name, $name));
-        $this->ceremony = new PasskeyCeremony($this->origin, passkeyNamesResolver: new PasskeyNamesResolver([$provider]));
+        $this->ceremony = new PasskeyCeremony($this->origin, passkeyNamesResolver: new PasskeyNamesResolver(new PasskeyAccountResolver([$provider])));
 
         $options = $this->ceremony->registrationOptions($this->account, []);
 

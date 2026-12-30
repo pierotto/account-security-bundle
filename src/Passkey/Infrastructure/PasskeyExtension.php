@@ -122,7 +122,7 @@ final class PasskeyExtension
             ->set(SetupLinkGenerationStore::class)->args([service($config['ticket_cache']), service(NamedLock::class)])
             ->alias(SetupLinkGenerationStoreInterface::class, SetupLinkGenerationStore::class)
             ->set(PasskeyAccountResolver::class)->args([tagged_iterator(self::PROVIDER_TAG)])
-            ->set(PasskeyNamesResolver::class)->args([tagged_iterator(self::PROVIDER_TAG)])
+            ->set(PasskeyNamesResolver::class)->args([service(PasskeyAccountResolver::class)])
             ->set(PasskeySetupLinks::class)->args([
                 service(PasskeyTicketStoreInterface::class),
                 service(SetupLinkGenerationStoreInterface::class),
