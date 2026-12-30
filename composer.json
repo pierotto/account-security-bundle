@@ -36,8 +36,8 @@
         "symfony/lock": "^8.1",
         "symfony/serializer": "^8.1",
         "symfony/uid": "^8.1",
-        "web-auth/cose-lib": "^4.4",
-        "web-auth/webauthn-lib": "^5.3"
+        "web-auth/cose-lib": "^4.7",
+        "web-auth/webauthn-lib": "^5.4"
     },
     "require-dev": {
         "ext-openssl": "*",

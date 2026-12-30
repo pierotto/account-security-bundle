@@ -6,6 +6,7 @@ namespace Pierotto\AccountSecurity\Passkey\Infrastructure\WebAuthn;
 
 use Cose\Algorithm\Manager;
 use Cose\Algorithm\Signature\ECDSA\ES256;
+use Cose\Algorithm\Signature\FullySpecified\ESP256;
 use Cose\Algorithm\Signature\RSA\RS256;
 use Cose\Algorithms;
 use Pierotto\AccountSecurity\Passkey\Application\Challenge\PasskeyChallenges;
@@ -80,7 +81,7 @@ final readonly class PasskeyCeremony implements PasskeyCeremonyInterface
 
         $allowedOrigin = \strtolower($parts['scheme']) . '://' . $host . (isset($parts['port']) ? ':' . $parts['port'] : '');
 
-        $algorithmManager = Manager::create()->add(ES256::create(), RS256::create());
+        $algorithmManager = Manager::create()->add(ES256::create(), ESP256::create(), RS256::create());
         $attestationStatementSupportManager = new AttestationStatementSupportManager([
             new NoneAttestationStatementSupport(),
             new PackedAttestationStatementSupport($algorithmManager),

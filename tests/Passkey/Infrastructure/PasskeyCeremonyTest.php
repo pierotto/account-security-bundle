@@ -34,9 +34,12 @@ final class PasskeyCeremonyTest extends TestCase
         $this->account = new Administrator('1');
     }
 
-    public function testRegisteredPasskeyIsVerifiedAndCounterMoves(): void
+    #[TestWith([SoftwareAuthenticator::ES256])]
+    #[TestWith([SoftwareAuthenticator::ESP256])]
+    public function testRegisteredPasskeyIsVerifiedAndCounterMoves(int $algorithm): void
     {
         $device = $this->device();
+        $device->algorithm = $algorithm;
         $passkey = $this->registered($device);
         self::assertSame(0, $this->counterOf($passkey));
 
