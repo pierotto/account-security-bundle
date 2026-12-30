@@ -2,19 +2,21 @@
 
 declare(strict_types=1);
 
-namespace Pierotto\AccountSecurity\Tests\Double;
+namespace Pierotto\AccountSecurity\Testing;
 
 use CBOR\ByteStringObject;
 use CBOR\MapObject;
 use CBOR\NegativeIntegerObject;
 use CBOR\TextStringObject;
 use CBOR\UnsignedIntegerObject;
-use Webmozart\Assert\Assert;
 
 /**
  * A browser together with one device holding passkeys: takes the options the server sent and answers with
  * the JSON of `PublicKeyCredential.toJSON()`. The keys and signatures are real, so the server side is
  * tested without any double.
+ *
+ * For tests only. It is not a service, and it confirms the presence of a user who is not there: never use
+ * it in the code of an application.
  */
 final class SoftwareAuthenticator
 {
@@ -62,15 +64,16 @@ final class SoftwareAuthenticator
     public function register(string $optionsJson): string
     {
         $options = self::decodeJson($optionsJson);
-        Assert::isArray($options['user']);
-        Assert::string($options['user']['id']);
+        $userHandle = self::text($options, 'user', 'id');
 
         $key = \openssl_pkey_new(['private_key_type' => \OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-        Assert::isInstanceOf($key, \OpenSSLAsymmetricKey::class);
+        if (false === $key) {
+            throw new \RuntimeException('OpenSSL made no key: ' . \openssl_error_string());
+        }
 
         $credentialId = \random_bytes(self::COORDINATE_BYTES);
         $encodedId = self::encode($credentialId);
-        $this->credentials[$encodedId] = ['key' => $key, 'userHandle' => $options['user']['id'], 'counter' => 0];
+        $this->credentials[$encodedId] = ['key' => $key, 'userHandle' => $userHandle, 'counter' => 0];
 
         $authenticatorData = $this->authenticatorData(self::FLAG_ATTESTED_CREDENTIAL, 0)
             . \str_repeat("\0", 16)
@@ -96,6 +99,26 @@ final class SoftwareAuthenticator
             'attestationObject' => self::encode((string) $attestationObject),
             'transports' => ['internal'],
         ]);
+    }
+
+    /**
+     * Puts a passkey on the device without a registration, for example one the application stored earlier.
+     *
+     * @param string $credentialId base64url without padding, as the application stores it
+     * @param string $privateKey the secret number of a P-256 key in hexadecimal
+     * @param string $userHandle base64url without padding, as the application stores it
+     * @param int $counter of the last signature
+     */
+    public function hold(string $credentialId, string $privateKey, string $userHandle, int $counter = 0): void
+    {
+        $key = 1 === \preg_match('/^[0-9a-f]{1,64}$/Di', $privateKey)
+            ? \openssl_pkey_new(['ec' => ['curve_name' => 'prime256v1', 'd' => \hex2bin(\str_pad($privateKey, 2 * self::COORDINATE_BYTES, '0', \STR_PAD_LEFT))]])
+            : false;
+        if (false === $key) {
+            throw new \InvalidArgumentException('The private key has to be the secret number of a P-256 key in hexadecimal.');
+        }
+
+        $this->credentials[$credentialId] = ['key' => $key, 'userHandle' => $userHandle, 'counter' => $counter];
     }
 
     public function sign(string $optionsJson): string
@@ -124,11 +147,15 @@ final class SoftwareAuthenticator
     private function pickCredential(array $options): string
     {
         $allowed = $options['allowCredentials'] ?? [];
-        Assert::isArray($allowed);
+        if (!\is_array($allowed)) {
+            throw new \InvalidArgumentException('The options have no list in "allowCredentials".');
+        }
 
         $held = \array_keys($this->credentials);
         $usable = [] === $allowed ? $held : \array_filter($held, static fn (string $id): bool => \in_array($id, \array_column($allowed, 'id'), true));
-        Assert::notEmpty($usable, 'This device holds no passkey the server would accept.');
+        if ([] === $usable) {
+            throw new \LogicException('This device holds no passkey the server would accept.');
+        }
 
         return \array_last($usable);
     }
@@ -140,7 +167,7 @@ final class SoftwareAuthenticator
     {
         return \json_encode([
             'type' => $type,
-            'challenge' => $options['challenge'],
+            'challenge' => self::text($options, 'challenge'),
             'origin' => $this->origin,
             'crossOrigin' => false,
         ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
@@ -159,13 +186,10 @@ final class SoftwareAuthenticator
     private static function signature(\OpenSSLAsymmetricKey $key, string $authenticatorData, string $clientData): string
     {
         $signature = '';
-        Assert::true(\openssl_sign(
-            $authenticatorData . \hash('sha256', $clientData, true),
-            $signature,
-            $key,
-            \OPENSSL_ALGO_SHA256,
-        ));
-        Assert::string($signature);
+        $isSigned = \openssl_sign($authenticatorData . \hash('sha256', $clientData, true), $signature, $key, \OPENSSL_ALGO_SHA256);
+        if (!$isSigned || !\is_string($signature)) {
+            throw new \RuntimeException('OpenSSL did not sign: ' . \openssl_error_string());
+        }
 
         return $signature;
     }
@@ -173,8 +197,9 @@ final class SoftwareAuthenticator
     private function coseKey(\OpenSSLAsymmetricKey $key): string
     {
         $details = \openssl_pkey_get_details($key);
-        Assert::isArray($details);
-        Assert::isArray($details['ec']);
+        if (!\is_array($details) || !\is_array($details['ec'] ?? null)) {
+            throw new \RuntimeException('OpenSSL did not read the key: ' . \openssl_error_string());
+        }
 
         $keyType = 2;
         $p256 = 1;
@@ -189,7 +214,9 @@ final class SoftwareAuthenticator
 
     private static function coordinate(mixed $value): ByteStringObject
     {
-        Assert::string($value);
+        if (!\is_string($value)) {
+            throw new \RuntimeException('OpenSSL returned no coordinate of the key.');
+        }
 
         return ByteStringObject::create(\str_pad($value, self::COORDINATE_BYTES, "\0", \STR_PAD_LEFT));
     }
@@ -214,10 +241,29 @@ final class SoftwareAuthenticator
      */
     private static function decodeJson(string $json): array
     {
-        $decoded = \json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
-        Assert::isArray($decoded);
+        $decoded = \json_decode($json, true);
+        if (!\is_array($decoded)) {
+            throw new \InvalidArgumentException('The options are not a JSON object.');
+        }
 
         return $decoded;
+    }
+
+    /**
+     * @param array<array-key, mixed> $options
+     */
+    private static function text(array $options, string ...$path): string
+    {
+        $value = $options;
+        foreach ($path as $key) {
+            $value = \is_array($value) ? $value[$key] ?? null : null;
+        }
+
+        if (!\is_string($value)) {
+            throw new \InvalidArgumentException(\sprintf('The options have no text in "%s".', \implode('.', $path)));
+        }
+
+        return $value;
     }
 
     private static function encode(string $bytes): string

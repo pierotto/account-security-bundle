@@ -19,6 +19,7 @@ use Pierotto\AccountSecurity\Passkey\Application\UseCase\StartPasskeySignInUseCa
 use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyAccountInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\Repository\PasskeyRepositoryInterface;
 use Pierotto\AccountSecurity\Shared\Domain\ValueObject\AccountId;
+use Pierotto\AccountSecurity\Testing\SoftwareAuthenticator;
 use Pierotto\AccountSecurity\Tests\TestKernel;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 

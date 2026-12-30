@@ -217,6 +217,40 @@ Changes to the passkeys of one account wait for each other. When the account is 
 
 `RemoveAllPasskeysUseCase` does not call `onPasskeyChange()`. There is no foreign key to the accounts, so call it when you delete one.
 
+### Testing the application
+
+`Pierotto\AccountSecurity\Testing\SoftwareAuthenticator` stands in for a browser with a device in your tests. Its keys and signatures are real, so nothing of the bundle has to be replaced. **It is for tests only**: it is not a service and no code outside your tests should use it.
+
+```php
+$device = new SoftwareAuthenticator('https://www.example.com', 'example.com'); // origin and rp_id
+
+$options = $this->startPasskeyRegistrationUseCase->execute($user);
+$this->registerPasskeyUseCase->execute($user, new NewPasskey($options->ticket, $device->register($options->options), 'Phone'));
+
+$options = $this->startPasskeySignInUseCase->execute('user');
+$signIn = $this->signInWithPasskeyUseCase->execute(new PasskeyAnswer($options->ticket, $device->sign($options->options)), 'user');
+```
+
+Both methods take the options as JSON and return the credential as JSON. When your API returns the options as an object, give the device `json_encode()` of it. It signs with the passkey added last, or with the last one in `allowCredentials`.
+
+Change a property before the next answer to get another device:
+
+| Property | Default | Meaning |
+|---|---|---|
+| `origin`, `rpId` | of the constructor | Change them for an answer from another site. |
+| `userVerified` | `true` | `false` when the device did not ask for a fingerprint or a PIN. The bundle refuses such an answer. |
+| `userPresent` | `true` | `false` when nobody touched the device. |
+| `backupEligible`, `backedUp` | `false` | Set both to `true`, and `countsSignatures` to `false`, for a synced passkey, such as one of iCloud or Google. |
+| `countsSignatures` | `true` | `false` keeps the counter at zero. |
+| `selfAttestation` | `false` | `true` registers with a `packed` self attestation. |
+| `algorithm` | `ES256` | `ESP256` declares the same key as -9 instead of -7. Set it before `register()`. |
+
+A passkey stored earlier, for example one [taken over from another table](#taking-over-passkeys-from-another-table), signs when the test knows its private key, the secret number of a P-256 key in hexadecimal:
+
+```php
+$device->hold($credentialId, $privateKey, $userHandle, counter: 1);
+```
+
 ### Taking over passkeys from another table
 
 This works for a table with the record of `web-auth/webauthn-lib` 5 as JSON and with ids and handles as base64url without padding. `rp_id` has to stay the same. The credentials are copied as they are, and the old table stays, so passkeys work during the whole deploy.
