@@ -18,9 +18,9 @@ use Pierotto\AccountSecurity\Passkey\Domain\ValueObject\PasskeyCredential;
 use Pierotto\AccountSecurity\Passkey\Domain\ValueObject\PasskeyNames;
 use Pierotto\AccountSecurity\Passkey\Infrastructure\Orm\Entity\Passkey;
 use Pierotto\AccountSecurity\Passkey\Infrastructure\WebAuthn\PasskeyCeremony;
+use Pierotto\AccountSecurity\Testing\SoftwareAuthenticator;
 use Pierotto\AccountSecurity\Tests\Double\Administrator;
 use Pierotto\AccountSecurity\Tests\Double\Json;
-use Pierotto\AccountSecurity\Tests\Double\SoftwareAuthenticator;
 
 final class PasskeyCeremonyTest extends TestCase
 {

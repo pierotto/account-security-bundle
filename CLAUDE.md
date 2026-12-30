@@ -11,6 +11,7 @@ Public Symfony bundle with passkeys and two-factor authentication. Behaviour is 
 - Read passkeys under a lock only with `lockAllOf()`. A locking query that may scan the whole table ends in deadlocks between accounts. A new passkey is inserted before the others are locked.
 - A ticket is spent before the answer is checked. Whatever is missing, expired or unreadable in the ticket cache is refused.
 - `PasskeyCeremony` is the only place that uses `web-auth/webauthn-lib`. None of its types or exceptions leaves it.
+- `src/Testing` is a public API for the tests of applications. Nothing else in `src` uses it, it is never a service, and it needs only packages that `web-auth/webauthn-lib` always installs.
 - The SQL in `README.md` is run by `OldTableTest`.
 - `scheb/2fa-totp` and `symfony/rate-limiter` are optional. Only `TwoFactor` may use them, only `SchebAuthenticatorApp` and `TotpSecret` use scheb. A test that needs them has `#[Group('two-factor')]`, CI runs the others without the packages.
 - An attempt is spent before a code is looked at, in `TwoFactorAttempts`, which every new way to give a code has to use.

@@ -14,9 +14,9 @@ use Pierotto\AccountSecurity\Passkey\Application\UseCase\StartPasskeyRegistratio
 use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyAccountInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\Model\PasskeyInterface;
 use Pierotto\AccountSecurity\Passkey\Domain\Repository\PasskeyRepositoryInterface;
+use Pierotto\AccountSecurity\Testing\SoftwareAuthenticator;
 use Pierotto\AccountSecurity\Tests\Double\Json;
 use Pierotto\AccountSecurity\Tests\Double\MemberProvider;
-use Pierotto\AccountSecurity\Tests\Double\SoftwareAuthenticator;
 use Pierotto\AccountSecurity\Tests\Double\UnreliableCache;
 use Pierotto\AccountSecurity\Tests\Entity\Member;
 
