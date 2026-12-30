@@ -28,7 +28,9 @@ final class SoftwareAuthenticator
 
     private const int FLAG_ATTESTED_CREDENTIAL = 0b01000000;
 
-    private const int ES256 = -7;
+    public const int ES256 = -7;
+
+    public const int ESP256 = -9;
 
     private const int COORDINATE_BYTES = 32;
 
@@ -45,6 +47,8 @@ final class SoftwareAuthenticator
 
     /** Answers with `packed` self attestation, which a browser may keep although the server asked for none. */
     public bool $selfAttestation = false;
+
+    public int $algorithm = self::ES256;
 
     /** @var array<string, array{key: \OpenSSLAsymmetricKey, userHandle: string, counter: int}> */
     private array $credentials = [];
@@ -72,13 +76,13 @@ final class SoftwareAuthenticator
             . \str_repeat("\0", 16)
             . \pack('n', \strlen($credentialId))
             . $credentialId
-            . self::coseKey($key);
+            . $this->coseKey($key);
 
         $clientData = $this->clientData('webauthn.create', $options);
         $statement = MapObject::create();
         if ($this->selfAttestation) {
             $statement
-                ->add(TextStringObject::create('alg'), NegativeIntegerObject::create(self::ES256))
+                ->add(TextStringObject::create('alg'), NegativeIntegerObject::create($this->algorithm))
                 ->add(TextStringObject::create('sig'), ByteStringObject::create(self::signature($key, $authenticatorData, $clientData)));
         }
 
@@ -166,7 +170,7 @@ final class SoftwareAuthenticator
         return $signature;
     }
 
-    private static function coseKey(\OpenSSLAsymmetricKey $key): string
+    private function coseKey(\OpenSSLAsymmetricKey $key): string
     {
         $details = \openssl_pkey_get_details($key);
         Assert::isArray($details);
@@ -177,7 +181,7 @@ final class SoftwareAuthenticator
 
         return (string) MapObject::create()
             ->add(UnsignedIntegerObject::create(1), UnsignedIntegerObject::create($keyType))
-            ->add(UnsignedIntegerObject::create(3), NegativeIntegerObject::create(self::ES256))
+            ->add(UnsignedIntegerObject::create(3), NegativeIntegerObject::create($this->algorithm))
             ->add(NegativeIntegerObject::create(-1), UnsignedIntegerObject::create($p256))
             ->add(NegativeIntegerObject::create(-2), self::coordinate($details['ec']['x']))
             ->add(NegativeIntegerObject::create(-3), self::coordinate($details['ec']['y']));
